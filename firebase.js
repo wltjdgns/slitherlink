@@ -111,9 +111,9 @@ window.logout = async () => {
     }
 };
 
-window.saveSlitherlinkRecord = async ({ size, level }, time, mistakes, helped = false) => {
+window.saveSlitherlinkRecord = async (puzzle, time, mistakes, helped = false) => {
     if (!FIREBASE_READY) return false;
-    const key = GameRecords.recordKey(size, level);
+    const key = GameRecords.recordKey(puzzle);
     try {
         if (!currentUser) return false;
         if (isGuest) {
@@ -122,13 +122,20 @@ window.saveSlitherlinkRecord = async ({ size, level }, time, mistakes, helped = 
         }
         const ref = db.collection('users').doc(currentUser.uid);
         const snap = await ref.get();
-        const records = (snap.exists && snap.data().slitherlinkRecords) || {};
+        const stored = (snap.exists && snap.data().slitherlinkRecords) || {};
+        const moved = GameRecords.migrate(stored);
+        const records = moved || stored;
         const merged = GameRecords.merge(records[key], time, mistakes, helped);
         if (!snap.exists) {
             await ref.set({ slitherlinkRecords: { [key]: merged } }, { merge: true });
             return true;
         }
-        // a field path keeps "10-3" a single key
+        // old square keys move to the new keys in the same write; no other field changes
+        if (moved) {
+            await ref.update({ slitherlinkRecords: { ...moved, [key]: merged } });
+            return true;
+        }
+        // a field path keeps "hex-2-3" a single key
         await ref.update(new firebase.firestore.FieldPath('slitherlinkRecords', key), merged);
         return true;
     } catch (e) {
@@ -143,7 +150,8 @@ window.fetchSlitherlinkRecords = async () => {
         if (!currentUser) return {};
         if (isGuest) return { ...guestSlitherlinkRecords };
         const snap = await db.collection('users').doc(currentUser.uid).get();
-        return (snap.exists && snap.data().slitherlinkRecords) || {};
+        const stored = (snap.exists && snap.data().slitherlinkRecords) || {};
+        return GameRecords.migrate(stored) || stored;
     } catch (e) {
         console.error("Failed to fetch slitherlink records:", e);
         return null;

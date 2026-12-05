@@ -74,12 +74,12 @@ function App() {
     setEarned(undefined);
     setScreen('result');
     const key = 'solo:' + round;
-    grantCoins(key, '완료', earnCoins(CoinRules.reward('slitherlink', { size: r.puzzle.size, difficulty: r.puzzle.level }), 'slitherlink-clear'));
+    grantCoins(key, '완료', earnCoins(CoinRules.reward('slitherlink', Slitherlink.coinDetail(r.puzzle)), 'slitherlink-clear'));
     setEarned(await grantCoins(key, '오늘의 첫 판', claimDailyCoins));
     if (who === 'none') return;
     setSaved(await window.saveSlitherlinkRecord(r.puzzle, r.time, r.mistakes, r.helped));
     const records = await window.fetchSlitherlinkRecords();
-    const mine = records && records[GameRecords.recordKey(r.puzzle.size, r.puzzle.level)];
+    const mine = records && records[GameRecords.recordKey(r.puzzle)];
     setBest(mine ? mine.bestTime : null);
   };
 

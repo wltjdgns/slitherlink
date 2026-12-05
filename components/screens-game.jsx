@@ -68,19 +68,20 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const coins = useCoins();
   const sentRef = React.useRef({ progress: 0, mistakes: 0 });
   const prevPlayersRef = React.useRef(room ? room.players : null);
-  const puzzle = multi ? { size: room.boardData.size, level: room.boardData.level || roomPuzzle(room.config).level } : soloPuzzle;
-  const coinDetail = { size: puzzle.size, difficulty: puzzle.level };
+  const boardPuzzle = multi && Slitherlink.normPuzzle(room.boardData);
+  const puzzle = multi ? { ...(boardPuzzle || roomPuzzle(room.config)), level: room.boardData.level || roomPuzzle(room.config).level } : soloPuzzle;
+  const coinDetail = Slitherlink.coinDetail(puzzle);
 
   const badBoard = !!multi && !Slitherlink.validBoard(room.boardData);
   React.useEffect(() => {
     if (multi) {
       const b = room.boardData;
-      if (!badBoard) setGame(SlitherGame.create(b.size, b.clues, b.solution, room.startTime - window.getServerTimeOffset(), SlitherGame.MATCH_RULES));
+      if (!badBoard) setGame(SlitherGame.create(SlitherGrids.build(boardPuzzle.shape, boardPuzzle.size), b.clues, b.solution, room.startTime - window.getServerTimeOffset(), SlitherGame.MATCH_RULES));
       return;
     }
     let alive = true;
-    Slitherlink.generateAsync(soloPuzzle.size, soloPuzzle.level).then(p => {
-      if (alive) setGame(SlitherGame.create(p.size, p.clues, p.solution, Date.now(), SlitherGame.SOLO_RULES));
+    Slitherlink.generateAsync(soloPuzzle.shape, soloPuzzle.size, soloPuzzle.level).then(p => {
+      if (alive) setGame(SlitherGame.create(SlitherGrids.build(p.shape, p.size), p.clues, p.solution, Date.now(), SlitherGame.SOLO_RULES));
     });
     return () => { alive = false; };
   }, [soloPuzzle]);

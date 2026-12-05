@@ -70,7 +70,7 @@ function ResultScreen({ result, account, saved, best, earned, onAgain, onMain })
 
   return (
     <ScreenPage width={400}>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: 0 }}>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: 0, wordBreak: 'keep-all' }}>
         {label} 완료
       </h1>
       <div style={{ ...RS_CARD, padding: '16px 20px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -94,9 +94,9 @@ function RecordsScreen({ onMain }) {
   const [records, setRecords] = React.useState(undefined);
   React.useEffect(() => { window.fetchSlitherlinkRecords().then(setRecords); }, []);
 
-  const groups = records ? SIZE_OPTIONS.map(([size, sizeText]) => [sizeText, LEVEL_OPTIONS
-    .map(([level, levelText]) => [levelText, records[GameRecords.recordKey(size, level)]])
-    .filter(([, r]) => r)]).filter(([, rows]) => rows.length) : [];
+  const groups = records ? Slitherlink.SHAPES.flatMap(shape => Slitherlink.SIZE_STEPS.map(size => [shapeSizeLabel({ shape, size }), LEVEL_OPTIONS
+    .map(([level, levelText]) => [levelText, records[GameRecords.recordKey({ shape, size, level })]])
+    .filter(([, r]) => r)])).filter(([, rows]) => rows.length) : [];
   let body;
   if (records === undefined) body = <RS_Message>불러오는 중</RS_Message>;
   else if (records === null) body = <RS_Message>불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</RS_Message>;
@@ -134,7 +134,7 @@ function RecordsScreen({ onMain }) {
 
   return (
     <ScreenPage width={560}>
-      <RS_Header title="내 기록" subtitle="크기와 난이도별 판수와 시간" onMain={onMain} />
+      <RS_Header title="내 기록" subtitle="모양, 크기, 난이도별 판수와 시간" onMain={onMain} />
       <div style={{ ...RS_CARD, overflow: 'hidden' }}>{body}</div>
     </ScreenPage>
   );

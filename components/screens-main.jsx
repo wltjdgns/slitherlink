@@ -1,13 +1,18 @@
-const SIZE_OPTIONS = Slitherlink.SIZES.map(n => [n, `${n}×${n}`]);
+const SHAPE_OPTIONS = Slitherlink.SHAPES.map(sh => [sh, Slitherlink.SHAPE_LABELS[sh]]);
+const sizeOptions = shape => Slitherlink.SIZE_STEPS.map(z => [z, Slitherlink.SIZE_LABELS[z], `${Slitherlink.cellCount(shape, z)}칸`]);
 const LEVEL_OPTIONS = Slitherlink.LEVELS.map(l => [l, Slitherlink.LEVEL_LABELS[l]]);
-const DEFAULT_PUZZLE = { size: 7, level: 3 };
-const puzzleLabel = ({ size, level }) => `${size}×${size} · ${Slitherlink.LEVEL_LABELS[level]}`;
+const DEFAULT_PUZZLE = { shape: 'hex', size: 2, level: 3 };
+const SHAPE_HOWTO = {
+  sq: '칸 안의 숫자(0~3)는 그 칸의 네 변 중 고리가 지나는 변의 개수입니다.',
+  hex: '육각형 칸의 숫자(0~5)는 그 칸의 여섯 변 중 고리가 지나는 변의 개수입니다.',
+};
+const shapeSizeLabel = ({ shape, size }) => `${Slitherlink.SHAPE_LABELS[shape]} · ${Slitherlink.SIZE_LABELS[size]}`;
+const puzzleLabel = p => `${shapeSizeLabel(p)} · ${Slitherlink.LEVEL_LABELS[p.level]}`;
+// rooms made before shapes existed hold { size: 5 / 7 / 10 / 15, difficulty }: those are squares
 function roomPuzzle(config) {
   const c = config || {};
-  return {
-    size: Slitherlink.SIZES.includes(c.size) ? c.size : DEFAULT_PUZZLE.size,
-    level: Slitherlink.LEVELS.includes(c.difficulty) ? c.difficulty : DEFAULT_PUZZLE.level,
-  };
+  const p = Slitherlink.normPuzzle(c) || DEFAULT_PUZZLE;
+  return { shape: p.shape, size: p.size, level: Slitherlink.LEVELS.includes(c.difficulty) ? c.difficulty : DEFAULT_PUZZLE.level };
 }
 
 function PrimaryButton({ children, variant = 'primary', disabled = false, onClick }) {
@@ -196,13 +201,17 @@ function MS_Choices({ label, options, value, onChange, spans }) {
     <div>
       <span style={MS_label}>{label}</span>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${spans ? 6 : options.length}, 1fr)`, gap: 8 }}>
-        {options.map(([v, text], i) => (
+        {options.map(([v, text, sub], i) => (
           <button key={v} data-choice={label + ':' + v} onClick={() => onChange(v)} style={{
-            gridColumn: spans ? `span ${spans[i]}` : 'auto', minHeight: 44, minWidth: 0, padding: '0 4px', borderRadius: 12,
+            gridColumn: spans ? `span ${spans[i]}` : 'auto', minHeight: 44, minWidth: 0, padding: '2px 4px', borderRadius: 12,
             fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 14, cursor: 'pointer', whiteSpace: 'nowrap',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1.2,
             border: `1px solid ${value === v ? 'var(--ink)' : 'var(--hairline)'}`,
             background: value === v ? 'var(--ink)' : 'var(--paper)', color: value === v ? 'var(--paper)' : 'var(--ink)',
-          }}>{text}</button>
+          }}>
+            <span>{text}</span>
+            {sub && <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.75 }}>{sub}</span>}
+          </button>
         ))}
       </div>
     </div>
@@ -212,7 +221,8 @@ function MS_Choices({ label, options, value, onChange, spans }) {
 function PuzzlePicker({ value, onChange }) {
   return (
     <>
-      <MS_Choices label="크기" options={SIZE_OPTIONS} value={value.size} onChange={size => onChange({ ...value, size })} />
+      <MS_Choices label="모양" options={SHAPE_OPTIONS} value={value.shape} onChange={shape => onChange({ ...value, shape })} />
+      <MS_Choices label="크기" options={sizeOptions(value.shape)} value={value.size} onChange={size => onChange({ ...value, size })} />
       <MS_Choices label="난이도" options={LEVEL_OPTIONS} value={value.level} onChange={level => onChange({ ...value, level })} spans={[2, 2, 2, 3, 3]} />
     </>
   );
@@ -222,7 +232,7 @@ function DifficultyScreen({ value, onChange, onStart, onBack }) {
   return (
     <ScreenPage>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>혼자 하기</h1>
-      <p data-howto style={{ ...MS_note, lineHeight: 1.5 }}>점과 점 사이에 선을 그어 하나로 이어진 닫힌 고리를 만드세요. 칸 안의 숫자는 그 칸의 네 변 중 고리가 지나는 변의 개수입니다.</p>
+      <p data-howto style={{ ...MS_note, lineHeight: 1.5 }}>점과 점 사이에 선을 그어 하나로 이어진 닫힌 고리를 만드세요. {SHAPE_HOWTO[value.shape]}</p>
       <PuzzlePicker value={value} onChange={onChange} />
       <div style={{ marginTop: 8 }}><PrimaryButton onClick={onStart}>시작</PrimaryButton></div>
       <PrimaryButton variant="ghost" onClick={onBack}>뒤로</PrimaryButton>
@@ -230,4 +240,4 @@ function DifficultyScreen({ value, onChange, onStart, onBack }) {
   );
 }
 
-Object.assign(window, { PrimaryButton, ScreenPage, MainScreen, CoinPill, useCoins, coinStatus, grantCoins, earnCoins, claimDailyCoins, DifficultyScreen, PuzzlePicker, SIZE_OPTIONS, LEVEL_OPTIONS, DEFAULT_PUZZLE, puzzleLabel, roomPuzzle });
+Object.assign(window, { PrimaryButton, ScreenPage, MainScreen, CoinPill, useCoins, coinStatus, grantCoins, earnCoins, claimDailyCoins, DifficultyScreen, PuzzlePicker, SHAPE_OPTIONS, LEVEL_OPTIONS, DEFAULT_PUZZLE, puzzleLabel, shapeSizeLabel, roomPuzzle });

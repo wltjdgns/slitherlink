@@ -28,7 +28,7 @@ window.getServerTimeOffset = () => MP_serverOffset;
 window.createRoom = async function (config, isPublic, userId, displayName, password, title) {
   const roomId = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
   await MP_ref(roomId).set({
-    host: userId, status: 'waiting', config: { size: config.size, difficulty: config.difficulty }, startTime: null,
+    host: userId, status: 'waiting', config: { shape: config.shape, size: config.size, difficulty: config.difficulty }, startTime: null,
     isPublic: !!isPublic, boardData: null, password: password || null, title: title || null,
     deadlineAt: null, players: { [userId]: MP_newPlayer(displayName) },
   });

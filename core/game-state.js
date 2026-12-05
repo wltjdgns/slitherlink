@@ -1,15 +1,14 @@
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
-  const Slitherlink = isNode ? require('./slitherlink.js') : root.Slitherlink;
-  if (!Slitherlink) throw new Error('game-state.js: load slitherlink.js before game-state.js');
   const LOCK_MS = 5000;
   const UNKNOWN = 0, LINE = 1, MARK = 2, AUTO_X = 3;
   const MATCH_RULES = { lockMs: LOCK_MS, maxMistakes: null };
   const SOLO_RULES = { lockMs: 0, maxMistakes: 3 };
 
-  function create(size, clues, solution, startedAt, rules = MATCH_RULES) {
+  // grid: a SlitherGrids grid; its shape and size step stay on the state for labels
+  function create(grid, clues, solution, startedAt, rules = MATCH_RULES) {
     return {
-      size, clues, solution,
+      grid, shape: grid.shape, size: grid.size, clues, solution,
       edges: new Array(solution.length).fill(UNKNOWN),
       mistakes: 0, lockedUntil: 0, history: [],
       startedAt, finishedAt: null, failedAt: null, rules, helped: false,
@@ -38,7 +37,7 @@
   function cellStatus(s, cell) {
     const clue = s.clues[cell];
     if (clue === '.') return 'open';
-    const lines = Slitherlink.cellEdges(s.size, cell).filter(e => s.edges[e] === LINE).length;
+    const lines = s.grid.cells[cell].edges.filter(e => s.edges[e] === LINE).length;
     return lines > +clue ? 'over' : lines === +clue ? 'done' : 'open';
   }
 
@@ -84,15 +83,15 @@
   const truth = (s, e) => (s.solution[e] === '1' ? LINE : AUTO_X);
   const shown = (s, e) => (s.solution[e] === '1' ? s.edges[e] === LINE : s.edges[e] === MARK || s.edges[e] === AUTO_X);
 
-  const cellRevealed = (s, cell) => Slitherlink.cellEdges(s.size, cell).every(e => shown(s, e));
+  const cellRevealed = (s, cell) => s.grid.cells[cell].edges.every(e => shown(s, e));
 
-  // paid hint: the cell's four edges take their true state; not undoable, so every history snapshot gets them too
+  // paid hint: all edges of the cell take their true state; not undoable, so every history snapshot gets them too
   function revealCell(s, cell, now) {
-    const four = Slitherlink.cellEdges(s.size, cell);
+    const sides = s.grid.cells[cell].edges;
     if (blocked(s, now) || cellRevealed(s, cell)) return s;
     const reveal = from => {
       const edges = from.slice();
-      for (const e of four) edges[e] = truth(s, e);
+      for (const e of sides) edges[e] = truth(s, e);
       return edges;
     };
     const edges = reveal(s.edges);

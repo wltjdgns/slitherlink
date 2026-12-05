@@ -3,53 +3,112 @@ const SB_UNKNOWN = 0, SB_LINE = 1, SB_MARK = 2;
 const SB_TAP_WINDOW_MS = 280;
 const SB_DOT_ZONE = 0.35;
 const SB_EDGE_REACH = 0.42;
+const SB_PATH_SLACK = 0.55;
 
-function SB_layout(n, size) {
-  const avail = Math.min(size.width, size.height);
-  const cell = Math.max(8, Math.min(76, Math.floor(avail / (n + 0.9))));
-  const pad = Math.floor(cell * 0.45);
-  return { n, cell, pad, px: n * cell + 2 * pad };
+// unit = pixels per edge length; ox, oy = pixel position of grid point (0, 0)
+function SB_layout(grid, size) {
+  const b = grid.bounds;
+  const fit = Math.min(size.width / (b.w + 0.9), size.height / (b.h + 0.9));
+  const unit = Math.max(8, Math.min(76, Math.floor(fit * 2) / 2));
+  const pad = Math.floor(unit * 0.45);
+  return { grid, unit, pad, w: b.w * unit + 2 * pad, h: b.h * unit + 2 * pad, ox: pad - b.minX * unit, oy: pad - b.minY * unit };
 }
 
-// nearest edge to a point in board pixels; -1 only in a small zone around a cell centre
-function SB_edgeAt({ n, cell, pad }, x, y) {
-  const gx = (x - pad) / cell, gy = (y - pad) / cell;
-  if (gx < -0.5 || gy < -0.5 || gx > n + 0.5 || gy > n + 0.5) return -1;
-  const clampCell = v => Math.min(n - 1, Math.max(0, Math.floor(v)));
-  const clampLine = v => Math.min(n, Math.max(0, Math.round(v)));
-  const cx = clampCell(gx), cy = clampCell(gy), hr = clampLine(gy), vc = clampLine(gx);
-  const off = (v, lo) => Math.max(0, lo - v, v - (lo + 1));
-  const dh = Math.hypot(off(gx, cx), gy - hr);
-  const dv = Math.hypot(off(gy, cy), gx - vc);
-  if (Math.min(dh, dv) > SB_EDGE_REACH) return -1;
-  return dh <= dv ? hr * n + cx : n * (n + 1) + cy * (n + 1) + vc;
+// edges by unit-sized bucket, each edge listed in every bucket within half a unit of it
+const SB_buckets = new WeakMap();
+function SB_index(grid) {
+  if (SB_buckets.has(grid)) return SB_buckets.get(grid);
+  const b = grid.bounds, cols = Math.ceil(b.w) + 2, rows = Math.ceil(b.h) + 2;
+  const cells = Array.from({ length: cols * rows }, () => []);
+  grid.edges.forEach(({ a, b: c }, e) => {
+    const p = grid.vertices[a], q = grid.vertices[c];
+    const x0 = Math.floor(Math.min(p.x, q.x) - b.minX + 0.5), x1 = Math.floor(Math.max(p.x, q.x) - b.minX + 1.5);
+    const y0 = Math.floor(Math.min(p.y, q.y) - b.minY + 0.5), y1 = Math.floor(Math.max(p.y, q.y) - b.minY + 1.5);
+    for (let y = Math.max(0, y0); y <= Math.min(rows - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(cols - 1, x1); x++) cells[y * cols + x].push(e);
+  });
+  const idx = { cols, rows, cells };
+  SB_buckets.set(grid, idx);
+  return idx;
 }
 
-function SB_dotNear({ n, cell, pad }, x, y, reach) {
-  const gx = (x - pad) / cell, gy = (y - pad) / cell;
-  const r = Math.min(n, Math.max(0, Math.round(gy))), c = Math.min(n, Math.max(0, Math.round(gx)));
-  return Math.hypot(gx - c, gy - r) <= reach ? { r, c } : null;
+function SB_toGrid(lay, x, y) { return [(x - lay.ox) / lay.unit, (y - lay.oy) / lay.unit]; }
+
+function SB_nearby(grid, gx, gy) {
+  const { cols, rows, cells } = SB_index(grid), b = grid.bounds;
+  const x = Math.floor(gx - b.minX + 1), y = Math.floor(gy - b.minY + 1);
+  return x < 0 || y < 0 || x >= cols || y >= rows ? [] : cells[y * cols + x];
 }
 
-const SB_edgeBetween = (n, a, b) => (a.r === b.r
-  ? a.r * n + Math.min(a.c, b.c)
-  : n * (n + 1) + Math.min(a.r, b.r) * (n + 1) + a.c);
-
-function SB_ends(n, e) {
-  const H = n * (n + 1);
-  if (e < H) { const r = Math.floor(e / n), c = e % n; return [{ r, c }, { r, c: c + 1 }]; }
-  const k = e - H, r = Math.floor(k / (n + 1)), c = k % (n + 1);
-  return [{ r, c }, { r: r + 1, c }];
+function SB_segDist(px, py, p, q) {
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const t = Math.max(0, Math.min(1, ((px - p.x) * dx + (py - p.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - p.x - t * dx, py - p.y - t * dy);
 }
 
-function SB_X({ x, y, s, auto, w }) {
-  return <path d={`M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}`}
+// nearest edge to a point in board pixels; within a pixel the edge whose midpoint is nearer wins; -1 near a cell centre
+function SB_edgeAt(lay, x, y) {
+  const grid = lay.grid, [gx, gy] = SB_toGrid(lay, x, y), tie = 1 / lay.unit;
+  let best = -1, bd = Infinity, bm = Infinity;
+  for (const e of SB_nearby(grid, gx, gy)) {
+    const p = grid.vertices[grid.edges[e].a], q = grid.vertices[grid.edges[e].b];
+    const d = SB_segDist(gx, gy, p, q), m = Math.hypot(gx - (p.x + q.x) / 2, gy - (p.y + q.y) / 2);
+    if (d < bd - tie || (d <= bd + tie && m < bm)) { best = e; bd = d; bm = m; }
+  }
+  return bd <= SB_EDGE_REACH ? best : -1;
+}
+
+function SB_dotNear(lay, x, y, reach) {
+  const grid = lay.grid, [gx, gy] = SB_toGrid(lay, x, y);
+  let best = -1, bd = reach;
+  for (const e of SB_nearby(grid, gx, gy)) for (const v of [grid.edges[e].a, grid.edges[e].b]) {
+    const d = Math.hypot(gx - grid.vertices[v].x, gy - grid.vertices[v].y);
+    if (d <= bd) { best = v; bd = d; }
+  }
+  return best < 0 ? null : best;
+}
+
+const SB_edgeBetween = (grid, a, b) => grid.vertexEdges[a].find(e => grid.edges[e].a === b || grid.edges[e].b === b);
+
+// shortest vertex path from a to b (at most four edges) that stays close to the straight line between them
+function SB_path(grid, a, b) {
+  const prev = new Map([[a, -1]]);
+  let frontier = [a];
+  for (let depth = 0; depth < 4 && !prev.has(b); depth++) {
+    const next = [];
+    for (const v of frontier) for (const e of grid.vertexEdges[v]) {
+      const w = grid.edges[e].a === v ? grid.edges[e].b : grid.edges[e].a;
+      if (!prev.has(w)) { prev.set(w, v); next.push(w); }
+    }
+    frontier = next;
+  }
+  if (!prev.has(b)) return null;
+  const path = [];
+  for (let v = b; v !== -1; v = prev.get(v)) path.unshift(v);
+  const p = grid.vertices[a], q = grid.vertices[b];
+  return path.every(v => SB_segDist(grid.vertices[v].x, grid.vertices[v].y, p, q) <= SB_PATH_SLACK) ? path : null;
+}
+
+function SB_cellAt(lay, x, y) {
+  const grid = lay.grid, [gx, gy] = SB_toGrid(lay, x, y);
+  return grid.cells.findIndex(c => {
+    let inside = false;
+    c.vertices.forEach((v, i) => {
+      const p = grid.vertices[v], q = grid.vertices[c.vertices[(i + 1) % c.vertices.length]];
+      if ((p.y > gy) !== (q.y > gy) && gx < p.x + ((gy - p.y) * (q.x - p.x)) / (q.y - p.y)) inside = !inside;
+    });
+    return inside;
+  });
+}
+
+function SB_X({ x, y, s, auto, w, angle }) {
+  return <path transform={`rotate(${angle} ${x} ${y})`} d={`M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}`}
     stroke={auto ? 'var(--x-auto)' : 'var(--x-mark)'} strokeWidth={w} strokeLinecap="round" />;
 }
 
 const SlitherBoard = React.memo(function SlitherBoard({ state, size, onLine, onMark, locked, disabled, flushRef, onPickCell = null }) {
-  const lay = SB_layout(state.size, size);
-  const { n, cell, pad, px } = lay;
+  const grid = state.grid;
+  const lay = React.useMemo(() => SB_layout(grid, size), [grid, size.width, size.height]);
+  const { unit, pad, w: bw, h: bh } = lay;
   const stateRef = React.useRef(state);
   stateRef.current = state;
   const dragRef = React.useRef(null);
@@ -104,16 +163,12 @@ const SlitherBoard = React.memo(function SlitherBoard({ state, size, onLine, onM
   React.useEffect(() => { if (locked || disabled) { dragRef.current = null; dropPending(); } }, [locked, disabled]);
   React.useEffect(() => () => { const p = pendingRef.current; if (p) clearTimeout(p.timer); pendingRef.current = null; }, []);
 
-  const pickAt = p => {
-    const c = Math.floor((p.x - pad) / cell), r = Math.floor((p.y - pad) / cell);
-    return r >= 0 && c >= 0 && r < n && c < n ? r * n + c : -1;
-  };
-
   const down = e => {
     if (onPickCell) {
       if (e.button !== 0) return;
       e.preventDefault();
-      const k = pickAt(at(e));
+      const p = at(e);
+      const k = SB_cellAt(lay, p.x, p.y);
       if (k >= 0 && state.clues[k] !== '.' && !SlitherGame.cellRevealed(state, k)) onPickCell(k);
       return;
     }
@@ -145,14 +200,11 @@ const SlitherBoard = React.memo(function SlitherBoard({ state, size, onLine, onM
     }
   };
 
-  // a drag goes dot to dot: reaching the zone of the next dot in the same row or column draws the edges on the way
-  const step = (d, target) => {
-    while (dragRef.current === d && (d.cur.r !== target.r || d.cur.c !== target.c)) {
-      const next = d.cur.r === target.r
-        ? { r: d.cur.r, c: d.cur.c + Math.sign(target.c - d.cur.c) }
-        : { r: d.cur.r + Math.sign(target.r - d.cur.r), c: d.cur.c };
-      const edge = SB_edgeBetween(n, d.cur, next);
-      d.cur = next;
+  // a drag goes dot to dot: reaching the zone of a dot along a short straight run of edges draws those edges
+  const step = (d, path) => {
+    for (let i = 1; i < path.length && dragRef.current === d; i++) {
+      const edge = SB_edgeBetween(grid, d.cur, path[i]);
+      d.cur = path[i];
       if (stateRef.current.edges[edge] === SB_UNKNOWN && lineNow(edge)) dragRef.current = null;
     }
   };
@@ -161,28 +213,30 @@ const SlitherBoard = React.memo(function SlitherBoard({ state, size, onLine, onM
     const d = dragRef.current;
     if (!d || e.pointerId !== d.pointerId) return;
     const p = at(e);
-    if (!d.cur) {
-      if (Math.hypot(p.x - d.x, p.y - d.y) < cell * 0.3) return;
-      if (d.startDot) {
-        if (pendingRef.current) commitPending();
-        d.cur = d.startDot;
-      } else {
-        if (pendingRef.current && pendingRef.current.edge === d.edge) dropPending(); else commitPending();
-        const [a, b] = SB_ends(n, d.edge);
-        const along = a.r === b.r ? p.x - d.x : p.y - d.y;
+    if (d.cur === null) {
+      if (Math.hypot(p.x - d.x, p.y - d.y) < unit * 0.3) return;
+      // the press became a drag, so its own provisional line goes; an older one is committed
+      if (pendingRef.current && pendingRef.current.edge === d.edge) dropPending(); else commitPending();
+      if (d.startDot !== null) d.cur = d.startDot;
+      else {
+        const { a, b } = grid.edges[d.edge];
+        const va = grid.vertices[a], vb = grid.vertices[b];
+        const along = (p.x - d.x) * (vb.x - va.x) + (p.y - d.y) * (vb.y - va.y);
         d.cur = along >= 0 ? a : b;
       }
       if (dragRef.current !== d || blockedNow()) { dragRef.current = null; return; }
     }
     const target = SB_dotNear(lay, p.x, p.y, SB_DOT_ZONE);
-    if (target && (target.r === d.cur.r || target.c === d.cur.c)) step(d, target);
+    if (target === null || target === d.cur) return;
+    const path = SB_path(grid, d.cur, target);
+    if (path) step(d, path);
   };
 
   const end = e => {
     const d = dragRef.current;
     if (!d || e.pointerId !== d.pointerId) return;
     dragRef.current = null;
-    if (d.cur) return;
+    if (d.cur !== null) return;
     const released = e.type === 'pointerup';
     if (d.tap === 'line') { if (released) armPending(); else dropPending(); }
     else if (d.tap === 'x') { if (released) { dropPending(); markNow(d.edge); } else armPending(); }
@@ -192,48 +246,52 @@ const SlitherBoard = React.memo(function SlitherBoard({ state, size, onLine, onM
     }
   };
 
-  const H = n * (n + 1);
-  const lineW = Math.max(3, Math.round(cell * 0.17));
-  const xSize = Math.max(2.5, cell * 0.11), xW = Math.max(1.5, cell * 0.06);
-  const dotR = Math.max(1.8, cell * 0.08);
-  const font = Math.max(10, Math.round(cell * 0.56));
-  const pt = (r, c) => [pad + c * cell, pad + r * cell];
+  const lineW = Math.max(3, Math.round(unit * 0.17));
+  const xSize = Math.max(2.5, unit * 0.11), xW = Math.max(1.5, unit * 0.06);
+  const dotR = Math.max(1.8, unit * 0.08);
+  const font = Math.max(10, Math.round(unit * Math.min(0.95, 1.12 * grid.inradius)));
+  const pt = v => [lay.ox + grid.vertices[v].x * unit, lay.oy + grid.vertices[v].y * unit];
   const lines = [], marks = [];
   const solved = state.finishedAt !== null;
   state.edges.forEach((v, edge) => {
     const shown = pending === edge && v === SB_UNKNOWN ? SB_LINE : v;
     if (shown === SB_UNKNOWN || (solved && shown !== SB_LINE)) return;
-    const [a, b] = SB_ends(n, edge);
-    const [x1, y1] = pt(a.r, a.c), [x2, y2] = pt(b.r, b.c);
+    const [x1, y1] = pt(grid.edges[edge].a), [x2, y2] = pt(grid.edges[edge].b);
     if (shown === SB_LINE) {
       lines.push(<line key={edge} data-edge={edge} data-v={1} data-pending={shown !== v ? 1 : undefined} x1={x1} y1={y1} x2={x2} y2={y2}
         stroke="var(--line)" strokeWidth={lineW} strokeLinecap="round" />);
     } else {
-      marks.push(<g key={edge} data-edge={edge} data-v={v}><SB_X x={(x1 + x2) / 2} y={(y1 + y2) / 2} s={xSize} w={xW} auto={v !== SB_MARK} /></g>);
+      const angle = Math.round((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI);
+      marks.push(<g key={edge} data-edge={edge} data-v={v}><SB_X x={(x1 + x2) / 2} y={(y1 + y2) / 2} s={xSize} w={xW} angle={angle} auto={v !== SB_MARK} /></g>);
     }
   });
   const clueColor = { open: 'var(--clue)', done: 'var(--clue-done)', over: 'var(--danger)' };
   const clues = [], picks = [];
-  for (let k = 0; k < n * n; k++) {
+  grid.cells.forEach((cell, k) => {
     const ch = state.clues[k];
-    if (ch === '.') continue;
-    const r = Math.floor(k / n), c = k % n;
+    if (ch === '.') return;
+    const cx = lay.ox + cell.cx * unit, cy = lay.oy + cell.cy * unit;
     const status = SlitherGame.cellStatus(state, k);
-    if (onPickCell && !SlitherGame.cellRevealed(state, k)) picks.push(<rect key={k} data-pick={k} x={pad + c * cell + 2} y={pad + r * cell + 2} width={cell - 4} height={cell - 4} rx={Math.min(6, cell / 6)} fill="var(--pick)" />);
-    clues.push(<text key={k} data-clue={k} data-status={status} x={pad + (c + 0.5) * cell} y={pad + (r + 0.5) * cell} dy="0.35em" textAnchor="middle"
+    if (onPickCell && !SlitherGame.cellRevealed(state, k)) {
+      const corners = cell.vertices.map(v => { const [x, y] = pt(v); return `${cx + (x - cx) * 0.86},${cy + (y - cy) * 0.86}`; }).join(' ');
+      picks.push(<polygon key={k} data-pick={k} points={corners} fill="var(--pick)" strokeLinejoin="round" />);
+    }
+    clues.push(<text key={k} data-clue={k} data-status={status} x={cx} y={cy} dy="0.35em" textAnchor="middle"
       fontSize={font} fontWeight={600} fontFamily="var(--font-num)" fill={clueColor[status]}>{ch}</text>);
-  }
-  const dots = [];
-  for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
-    const [x, y] = pt(r, c);
-    dots.push(<circle key={r * (n + 1) + c} cx={x} cy={y} r={dotR} fill="var(--dot)" />);
-  }
+  });
+  const dots = grid.vertices.map((_, v) => { const [x, y] = pt(v); return <circle key={v} cx={x} cy={y} r={dotR} fill="var(--dot)" />; });
+  // honeycomb cells are hard to read from dots alone, so their outlines are drawn faintly underneath
+  const guide = React.useMemo(() => (grid.shape === 'sq' ? null : grid.edges.map(({ a, b }) => {
+    const [x1, y1] = pt(a), [x2, y2] = pt(b);
+    return `M${x1} ${y1}L${x2} ${y2}`;
+  }).join('')), [grid, lay]);
 
   return (
-    <div data-board data-grid data-cell={cell} data-pad={pad} data-n={n}
+    <div data-board data-grid data-shape={grid.shape} data-cell={unit} data-pad={pad} data-ox={lay.ox} data-oy={lay.oy}
       onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onContextMenu={e => e.preventDefault()}
-      style={{ ...SB_noSelect, position: 'relative', width: px, height: px, flexShrink: 0, touchAction: 'none', cursor: disabled || locked ? 'default' : 'pointer', background: 'var(--board)', borderRadius: 12 }}>
-      <svg width={px} height={px} viewBox={`0 0 ${px} ${px}`} style={{ display: 'block', pointerEvents: 'none' }}>
+      style={{ ...SB_noSelect, position: 'relative', width: bw, height: bh, flexShrink: 0, touchAction: 'none', cursor: disabled || locked ? 'default' : 'pointer', background: 'var(--board)', borderRadius: 12 }}>
+      <svg width={bw} height={bh} viewBox={`0 0 ${bw} ${bh}`} style={{ display: 'block', pointerEvents: 'none' }}>
+        {guide && <path d={guide} stroke="var(--guide)" strokeWidth={Math.max(1, unit * 0.06)} fill="none" />}
         {picks}
         {clues}
         {marks}

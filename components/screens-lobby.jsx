@@ -199,7 +199,7 @@ function LobbyScreen({ user, notice = '', onJoined, onBack }) {
     if (!isPublic && !pw) return setError('비공개 방은 비밀번호가 필요합니다.');
     run(async () => {
       try {
-        const { roomId } = await window.createRoom({ size: puzzle.size, difficulty: puzzle.level }, isPublic, user.uid, user.name, isPublic ? null : pw, title.trim() || `${user.name}의 방`);
+        const { roomId } = await window.createRoom({ shape: puzzle.shape, size: puzzle.size, difficulty: puzzle.level }, isPublic, user.uid, user.name, isPublic ? null : pw, title.trim() || `${user.name}의 방`);
         onJoined(roomId);
       } catch (e) {
         setError(LB_errorText(e));
@@ -321,8 +321,8 @@ function WaitingRoom({ roomId, room, user, chat, breakpoint, onLeave }) {
       if (aliveRef.current) setError(message);
     };
     // the puzzle is built during the countdown so a large one does not hold up the start
-    const { size, level } = roomPuzzle(room.config);
-    const board = Slitherlink.generateAsync(size, level);
+    const { shape, size, level } = roomPuzzle(room.config);
+    const board = Slitherlink.generateAsync(shape, size, level);
     try {
       for (const n of [3, 2, 1]) {
         if (!aliveRef.current || !canStart(latestRef.current)) return cancel('준비가 풀려 시작을 취소했습니다.');
