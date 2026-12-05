@@ -3,7 +3,7 @@
   const LOCK_MS = 5000;
   const UNKNOWN = 0, LINE = 1, MARK = 2, AUTO_X = 3;
   const MATCH_RULES = { lockMs: LOCK_MS, maxMistakes: null };
-  const SOLO_RULES = { lockMs: 0, maxMistakes: 3 };
+  const SOLO_RULES = { lockMs: 0, maxMistakes: null };
 
   // grid: a SlitherGrids grid; its shape and size step stay on the state for labels
   function create(grid, clues, solution, startedAt, rules = MATCH_RULES) {
@@ -99,14 +99,9 @@
     return { ...s, edges, history: s.history.map(reveal), finishedAt, helped: true };
   }
 
-  function forgiveMistake(s) {
-    if (s.finishedAt !== null || isFailed(s) || s.mistakes === 0) return s;
-    return { ...s, mistakes: s.mistakes - 1, helped: true };
-  }
-
   const api = {
     LOCK_MS, MATCH_RULES, SOLO_RULES, UNKNOWN, LINE, MARK, AUTO_X,
-    create, isFailed, isBlocked: blocked, applyLine, applyMark, undo, revealCell, forgiveMistake,
+    create, isFailed, isBlocked: blocked, applyLine, applyMark, undo, revealCell,
     isLocked, lockRemainingMs, progress, isComplete, cellStatus, cellRevealed, elapsedSeconds,
   };
   if (isNode) module.exports = api;

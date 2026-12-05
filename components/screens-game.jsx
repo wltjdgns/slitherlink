@@ -94,11 +94,6 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   React.useEffect(() => {
     if (window.__slitherHarness) window.__state = game;
     if (!game || finishedRef.current) return;
-    if (!multi && SlitherGame.isFailed(game)) {
-      finishedRef.current = true;
-      onFinish && onFinish({ time: SlitherGame.elapsedSeconds(game, game.failedAt), mistakes: game.mistakes, puzzle, failed: true, helped: game.helped });
-      return;
-    }
     if (game.finishedAt === null) return;
     finishedRef.current = true;
     if (multi) {
@@ -171,7 +166,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const myStatus = multi && room.players && room.players[userId] ? room.players[userId].status : null;
   const watching = !!multi && (GS_DONE[myStatus] || gaveUp || (game !== null && game.finishedAt !== null));
   const chatCoversBoard = chatShown && !chatSide;
-  const active = game !== null && pausedAt === null && !watching && !chatCoversBoard && game.finishedAt === null && !SlitherGame.isFailed(game) && !spending;
+  const active = game !== null && pausedAt === null && !watching && !chatCoversBoard && game.finishedAt === null && !spending;
   const activeRef = React.useRef(active);
   activeRef.current = active;
   const flush = () => { if (flushRef.current) flushRef.current(); };
@@ -310,7 +305,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const topBar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: multi || compact ? 6 : 8, flexWrap: 'wrap', flexShrink: 0 }}>
       <span data-hud="time" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: compact ? 22 : 28, color: 'var(--ink)', minWidth: multi || compact ? 0 : 64 }}>{GS_formatClock(elapsed)}</span>
-      <span data-hud="mistakes" style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 15, color: game.mistakes ? 'var(--danger)' : 'var(--ink-mute)' }}>실수 {game.mistakes}{game.rules.maxMistakes ? '/' + game.rules.maxMistakes : ''}</span>
+      <span data-hud="mistakes" style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 15, color: game.mistakes ? 'var(--danger)' : 'var(--ink-mute)' }}>실수 {game.mistakes}</span>
       <span style={{ flex: 1 }} />
       {!multi && <CoinPill />}
       {!multi && <button style={hudButton} onClick={pause} disabled={pausedAt !== null}>일시정지</button>}
@@ -337,10 +332,9 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
     </div>
   );
 
-  const hintPrice = CoinRules.price('slitherlink', 'hint'), forgivePrice = CoinRules.price('slitherlink', 'mistake');
+  const hintPrice = CoinRules.price('slitherlink', 'hint');
   const helps = multi ? [] : [
     { label: `칸 힌트 ${hintPrice}`, disabled: !active || picking || coins < hintPrice, onClick: startPick },
-    { label: `실수 지우기 ${forgivePrice}`, disabled: !active || game.mistakes === 0 || coins < forgivePrice, onClick: () => buyHelp('mistake', s => SlitherGame.forgiveMistake(s)) },
   ];
   const tools = (
     <SlitherTools state={game} now={pausedAt ?? now} onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard}

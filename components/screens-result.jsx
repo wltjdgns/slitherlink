@@ -48,23 +48,7 @@ function RS_Buttons({ onAgain, onMain }) {
   );
 }
 
-function RS_Failed({ result, onAgain, onMain }) {
-  return (
-    <ScreenPage width={400}>
-      <h1 data-result="failed" style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--danger)', textAlign: 'center', margin: 0 }}>
-        실패
-      </h1>
-      <div style={{ ...RS_CARD, padding: '16px 20px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={RS_bigTime}>{formatTime(result.time)}</div>
-        <div style={{ fontSize: 16, color: 'var(--ink-soft)' }}>실수 {result.mistakes}번으로 끝났습니다.</div>
-      </div>
-      <RS_Buttons onAgain={onAgain} onMain={onMain} />
-    </ScreenPage>
-  );
-}
-
 function ResultScreen({ result, account, saved, best, earned, onAgain, onMain }) {
-  if (result.failed) return <RS_Failed result={result} onAgain={onAgain} onMain={onMain} />;
   const isBest = !result.helped && typeof best === 'number' && result.time <= best;
   const label = puzzleLabel(result.puzzle);
 

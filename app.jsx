@@ -61,11 +61,6 @@ function App() {
   };
 
   const handleFinish = async r => {
-    if (r.failed) {
-      setResult(r);
-      setScreen('result');
-      return;
-    }
     const who = !currentUser ? 'none' : isGuest ? 'guest' : 'google';
     setResult(r);
     setAccount(who);
