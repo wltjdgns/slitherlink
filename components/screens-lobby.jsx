@@ -124,7 +124,7 @@ function RoomStandings({ ranked, userId, live = false }) {
             </div>
             <div style={{ flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
               <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>{done ? formatClock(p.finishTime) : `${p.progress}%`}</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{state ? `${state} · ` : ''}실수 {p.mistakes}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{done ? '완료' : `${state ? `${state} · ` : ''}맞춘 숫자`}</div>
             </div>
           </div>
         );

@@ -111,13 +111,13 @@ window.logout = async () => {
     }
 };
 
-window.saveSlitherlinkRecord = async (puzzle, time, mistakes, helped = false) => {
+window.saveSlitherlinkRecord = async (puzzle, time, helped = false) => {
     if (!FIREBASE_READY) return false;
     const key = GameRecords.recordKey(puzzle);
     try {
         if (!currentUser) return false;
         if (isGuest) {
-            guestSlitherlinkRecords[key] = GameRecords.merge(guestSlitherlinkRecords[key], time, mistakes, helped);
+            guestSlitherlinkRecords[key] = GameRecords.merge(guestSlitherlinkRecords[key], time, helped);
             return true;
         }
         const ref = db.collection('users').doc(currentUser.uid);
@@ -125,7 +125,7 @@ window.saveSlitherlinkRecord = async (puzzle, time, mistakes, helped = false) =>
         const stored = (snap.exists && snap.data().slitherlinkRecords) || {};
         const moved = GameRecords.migrate(stored);
         const records = moved || stored;
-        const merged = GameRecords.merge(records[key], time, mistakes, helped);
+        const merged = GameRecords.merge(records[key], time, helped);
         if (!snap.exists) {
             await ref.set({ slitherlinkRecords: { [key]: merged } }, { merge: true });
             return true;

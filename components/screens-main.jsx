@@ -234,7 +234,7 @@ function DifficultyScreen({ value, onChange, onStart, onBack }) {
   return (
     <ScreenPage>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>혼자 하기</h1>
-      <p data-howto style={{ ...MS_note, lineHeight: 1.5 }}>점과 점 사이에 선을 그어 하나로 이어진 닫힌 고리를 만드세요. {SHAPE_HOWTO[value.shape]}</p>
+      <p data-howto style={{ ...MS_note, lineHeight: 1.5 }}>점과 점 사이에 선을 그어 하나로 이어진 닫힌 고리를 만드세요. {SHAPE_HOWTO[value.shape]} 그은 선이 맞는지는 알려 주지 않고, 고리가 닫히고 모든 숫자가 맞으면 완료입니다.</p>
       <PuzzlePicker value={value} onChange={onChange} />
       <div style={{ marginTop: 8 }}><PrimaryButton onClick={onStart}>시작</PrimaryButton></div>
       <PrimaryButton variant="ghost" onClick={onBack}>뒤로</PrimaryButton>

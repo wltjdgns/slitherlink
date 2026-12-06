@@ -9,6 +9,11 @@ const GS_smallButton = {
 const GS_DONE = { finished: true, gaveup: true };
 const GS_savedMatches = new Set();
 const GS_ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
+const GS_RULES_KEY = 'slitherlink-show-rules';
+const GS_readRules = () => { try { return localStorage.getItem(GS_RULES_KEY) !== 'off'; } catch { return true; } };
+const GS_saveRules = on => { try { localStorage.setItem(GS_RULES_KEY, on ? 'on' : 'off'); } catch {} };
+const GS_NOTES = { clues: '고리가 닫혔지만 아직 맞지 않는 숫자가 있어요', extra: '고리가 닫혔지만 고리 밖에 다른 선이 있어요' };
+const GS_CHECK_MS = 3000;
 
 function GS_Opponents({ players, userId, layout }) {
   const list = Object.entries(players || {}).filter(([uid, p]) => uid !== userId && p.displayName).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
@@ -25,7 +30,7 @@ function GS_Opponents({ players, userId, layout }) {
           <div key={uid} data-opponent style={{ flex: row ? '0 0 116px' : 'none', minWidth: 0, boxSizing: 'border-box', padding: '4px 8px', borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--paper-warm)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 12, lineHeight: '16px' }}>
               <span style={{ ...GS_ellipsis, fontWeight: 600, color: 'var(--ink)' }}>{p.displayName}</span>
-              <span style={{ flexShrink: 0, color: 'var(--ink-mute)', fontVariantNumeric: 'tabular-nums' }}>실수 {p.mistakes || 0}</span>
+              <span style={{ flexShrink: 0, color: 'var(--ink-mute)' }}>맞춘 숫자</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--paper-dark)', overflow: 'hidden' }}>
@@ -66,7 +71,9 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const spendingRef = React.useRef(false);
   const [picking, setPicking] = React.useState(false);
   const coins = useCoins();
-  const sentRef = React.useRef({ progress: 0, mistakes: 0 });
+  const sentRef = React.useRef(0);
+  const [showRules, setShowRules] = React.useState(GS_readRules);
+  const [flag, setFlag] = React.useState(null);
   const prevPlayersRef = React.useRef(room ? room.players : null);
   const boardPuzzle = multi && Slitherlink.normPuzzle(room.boardData);
   const puzzle = multi ? { ...(boardPuzzle || roomPuzzle(room.config)), level: room.boardData.level || roomPuzzle(room.config).level } : soloPuzzle;
@@ -76,12 +83,12 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   React.useEffect(() => {
     if (multi) {
       const b = room.boardData;
-      if (!badBoard) setGame(SlitherGame.create(SlitherGrids.build(boardPuzzle.shape, boardPuzzle.size), b.clues, b.solution, room.startTime - window.getServerTimeOffset(), SlitherGame.MATCH_RULES));
+      if (!badBoard) setGame(SlitherGame.create(SlitherGrids.build(boardPuzzle.shape, boardPuzzle.size), b.clues, b.solution, room.startTime - window.getServerTimeOffset()));
       return;
     }
     let alive = true;
     Slitherlink.generateAsync(soloPuzzle.shape, soloPuzzle.size, soloPuzzle.level).then(p => {
-      if (alive) setGame(SlitherGame.create(SlitherGrids.build(p.shape, p.size), p.clues, p.solution, Date.now(), SlitherGame.SOLO_RULES));
+      if (alive) setGame(SlitherGame.create(SlitherGrids.build(p.shape, p.size), p.clues, p.solution, Date.now()));
     });
     return () => { alive = false; };
   }, [soloPuzzle]);
@@ -102,13 +109,13 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
       const key = multi.roomId + ':' + room.startTime;
       if (!GS_savedMatches.has(key)) {
         GS_savedMatches.add(key);
-        window.saveSlitherlinkRecord(puzzle, finishTime, game.mistakes);
+        window.saveSlitherlinkRecord(puzzle, finishTime);
       }
       grantCoins(key, '완료', earnCoins(CoinRules.reward('slitherlink', coinDetail), 'slitherlink-match-clear'));
       grantCoins(key, '오늘의 첫 판', claimDailyCoins);
       return;
     }
-    onFinish && onFinish({ time: SlitherGame.elapsedSeconds(game, game.finishedAt), mistakes: game.mistakes, puzzle, helped: game.helped });
+    onFinish && onFinish({ time: SlitherGame.elapsedSeconds(game, game.finishedAt), puzzle, helped: game.helped });
   }, [game]);
 
   React.useEffect(() => {
@@ -126,10 +133,10 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
 
   React.useEffect(() => {
     if (!multi || !game || game.finishedAt !== null) return;
-    const progress = SlitherGame.progress(game);
-    if (progress === sentRef.current.progress && game.mistakes === sentRef.current.mistakes) return;
-    sentRef.current = { progress, mistakes: game.mistakes };
-    window.updateMultiProgress(multi.roomId, userId, progress, game.mistakes).catch(e => console.error('progress failed:', e));
+    const progress = SlitherGame.clueProgress(game);
+    if (progress === sentRef.current) return;
+    sentRef.current = progress;
+    window.updateMultiProgress(multi.roomId, userId, progress).catch(e => console.error('progress failed:', e));
   }, [game]);
 
   React.useEffect(() => {
@@ -155,6 +162,12 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   }, [room]);
 
   React.useEffect(() => {
+    if (!flag) return;
+    const t = setTimeout(() => setFlag(null), GS_CHECK_MS);
+    return () => clearTimeout(t);
+  }, [flag]);
+
+  React.useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
@@ -175,7 +188,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const undoStep = () => {
     if (!active) return;
     flush();
-    setGame(s => SlitherGame.undo(s, Date.now()));
+    setGame(s => SlitherGame.undo(s));
   };
 
   const buyHelp = async (item, apply) => {
@@ -199,6 +212,18 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
       if (mountedRef.current) setSpending(false);
     }
   };
+  // paid check: always charged, since "nothing is wrong" is also what is bought; the answer is read only after paying
+  const checkWrong = () => {
+    if (!active) return;
+    flush();
+    if (!window.confirm(`틀린 선 확인에 ${CoinRules.price('slitherlink', 'mistake')}코인을 씁니다. 틀린 선이 없어도 코인이 듭니다.`)) return;
+    buyHelp('mistake', s => {
+      const edges = SlitherGame.wrongLines(s);
+      if (edges.length) setFlag({ edges }); else setToast('틀린 선이 없어요');
+      return { ...s, helped: true };
+    });
+  };
+  const toggleRules = () => setShowRules(on => { GS_saveRules(!on); return !on; });
   const startPick = () => {
     if (!active) return;
     flush();
@@ -216,7 +241,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   };
   const resume = () => {
     const d = Date.now() - pausedAt;
-    setGame(s => ({ ...s, startedAt: s.startedAt + d, lockedUntil: s.lockedUntil > pausedAt ? s.lockedUntil + d : s.lockedUntil }));
+    setGame(s => ({ ...s, startedAt: s.startedAt + d }));
     setPausedAt(null);
   };
   const quit = () => {
@@ -305,7 +330,6 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const topBar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: multi || compact ? 6 : 8, flexWrap: 'wrap', flexShrink: 0 }}>
       <span data-hud="time" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: compact ? 22 : 28, color: 'var(--ink)', minWidth: multi || compact ? 0 : 64 }}>{GS_formatClock(elapsed)}</span>
-      <span data-hud="mistakes" style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 15, color: game.mistakes ? 'var(--danger)' : 'var(--ink-mute)' }}>실수 {game.mistakes}</span>
       <span style={{ flex: 1 }} />
       {!multi && <CoinPill />}
       {!multi && <button style={hudButton} onClick={pause} disabled={pausedAt !== null}>일시정지</button>}
@@ -325,20 +349,23 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const boardArea = (
     <div ref={boardAreaRef} style={{ position: 'relative', flex: horizontal ? '0 1 640px' : 1, alignSelf: 'stretch', minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {area.width > 0 && area.height > 0 && (pausedAt !== null ? pausedCover : (
-        <SlitherBoard state={game} size={area} onLine={drawLine} onMark={markEdge} flushRef={flushRef}
-          locked={SlitherGame.isLocked(game, now)} disabled={!active || picking} onPickCell={picking && active ? pickCell : null} />
+        <SlitherBoard state={game} size={area} onLine={drawLine} onMark={markEdge} flushRef={flushRef} showRules={showRules}
+          flagged={flag && flag.edges} disabled={!active || picking} onPickCell={picking && active ? pickCell : null} />
       ))}
       {chatCoversBoard && chatPanel({ position: 'absolute', inset: 0, zIndex: 10 })}
     </div>
   );
 
   const hintPrice = CoinRules.price('slitherlink', 'hint');
+  const checkPrice = CoinRules.price('slitherlink', 'mistake');
   const helps = multi ? [] : [
     { label: `칸 힌트 ${hintPrice}`, disabled: !active || picking || coins < hintPrice, onClick: startPick },
+    { label: `틀린 선 확인 ${checkPrice}`, disabled: !active || picking || coins < checkPrice || !game.edges.includes(SlitherGame.LINE), onClick: checkWrong },
   ];
+  const noteKey = showRules ? SlitherGame.loopNote(game) : null;
   const tools = (
-    <SlitherTools state={game} now={pausedAt ?? now} onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard}
-      helps={helps} picking={picking} onCancelPick={() => setPicking(false)} />
+    <SlitherTools onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard} helps={helps} picking={picking}
+      onCancelPick={() => setPicking(false)} note={noteKey && GS_NOTES[noteKey]} showRules={showRules} onToggleRules={toggleRules} />
   );
 
   return (

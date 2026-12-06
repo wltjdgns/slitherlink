@@ -16,7 +16,7 @@ function MP_fail(message, code) {
   return e;
 }
 
-const MP_newPlayer = displayName => ({ displayName, status: 'waiting', ready: false, joinedAt: Date.now(), progress: 0, mistakes: 0, finishTime: null });
+const MP_newPlayer = displayName => ({ displayName, status: 'waiting', ready: false, joinedAt: Date.now(), progress: 0, finishTime: null });
 
 function MP_nextHost(players) {
   return Object.entries(players)
@@ -149,7 +149,7 @@ function MP_updatePlayers(roomId, fields, minPlayers = 0) {
 
 window.startMultiGame = async function (roomId, boardData) {
   if (!Slitherlink.validBoard(boardData)) throw MP_fail('퍼즐을 만들지 못했습니다.');
-  const res = await MP_updatePlayers(roomId, { status: 'playing', progress: 0, mistakes: 0, finishTime: null }, 2);
+  const res = await MP_updatePlayers(roomId, { status: 'playing', progress: 0, finishTime: null }, 2);
   if (!res.committed || !res.snapshot.exists()) throw MP_fail('2명 이상이어야 시작할 수 있습니다.');
   await MP_ref(roomId).update({
     status: 'playing', startTime: firebase.database.ServerValue.TIMESTAMP, boardData,
@@ -157,8 +157,9 @@ window.startMultiGame = async function (roomId, boardData) {
   });
 };
 
-window.updateMultiProgress = (roomId, userId, progress, mistakes) =>
-  MP_retry(() => MP_playerTx(roomId, userId, p => { p.progress = progress; p.mistakes = mistakes; }), 3);
+// progress = share of clue cells whose count is exactly met (0-100), 100 once finished
+window.updateMultiProgress = (roomId, userId, progress) =>
+  MP_retry(() => MP_playerTx(roomId, userId, p => { p.progress = progress; }), 3);
 
 window.finishMultiPlayer = async function (roomId, userId, finishTime) {
   const res = await MP_retry(() => MP_playerTx(roomId, userId, p => { Object.assign(p, { status: 'finished', finishTime, progress: 100 }); }));
@@ -173,7 +174,7 @@ window.finishRoom = roomId => MP_ref(roomId + '/status').transaction(cur => (cur
 
 window.resetRoomForRematch = async function (roomId) {
   await MP_ref(roomId).update({ status: 'waiting', startTime: null, boardData: null, countdown: null, deadlineAt: null });
-  await MP_updatePlayers(roomId, { status: 'waiting', ready: false, progress: 0, mistakes: 0, finishTime: null });
+  await MP_updatePlayers(roomId, { status: 'waiting', ready: false, progress: 0, finishTime: null });
 };
 
 window.sendChatMessage = async function (roomId, userId, displayName, text) {

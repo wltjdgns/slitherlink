@@ -1,5 +1,5 @@
 (function (root) {
-  function merge(prev, time, mistakes, helped = false) {
+  function merge(prev, time, helped = false) {
     const num = v => (Number.isFinite(v) ? v : 0);
     const p = prev || {};
     const best = Number.isFinite(p.bestTime) ? p.bestTime : null;
@@ -7,7 +7,6 @@
       playCount: num(p.playCount) + 1,
       bestTime: helped ? best : best === null ? time : Math.min(best, time),
       totalTime: num(p.totalTime) + time,
-      totalMistakes: num(p.totalMistakes) + mistakes,
     };
   }
 
@@ -22,7 +21,6 @@
       playCount: num(a.playCount) + num(b.playCount),
       bestTime: bests.length ? Math.min(...bests) : null,
       totalTime: num(a.totalTime) + num(b.totalTime),
-      totalMistakes: num(a.totalMistakes) + num(b.totalMistakes),
     };
   }
 

@@ -16,13 +16,13 @@
   function rankPlayers(players) {
     const list = real(players).map(([uid, p]) => ({
       uid, displayName: p.displayName, status: p.status, finishTime: p.finishTime ?? null,
-      progress: p.progress || 0, mistakes: p.mistakes || 0,
+      progress: p.progress || 0,
     }));
     const done = p => p.status === 'finished';
     list.sort((a, b) => {
       if (done(a) !== done(b)) return done(a) ? -1 : 1;
       if (done(a)) return a.finishTime - b.finishTime;
-      return b.progress - a.progress || a.mistakes - b.mistakes;
+      return b.progress - a.progress;
     });
     return list.map((p, i) => ({ ...p, rank: i + 1 }));
   }

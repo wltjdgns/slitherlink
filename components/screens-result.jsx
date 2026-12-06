@@ -60,7 +60,6 @@ function ResultScreen({ result, account, saved, best, earned, onAgain, onMain })
       <div style={{ ...RS_CARD, padding: '16px 20px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 6 }}>
         {isBest && <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)' }}>최고 기록</div>}
         <div style={RS_bigTime}>{formatTime(result.time)}</div>
-        <div style={{ fontSize: 16, color: 'var(--ink-soft)', fontVariantNumeric: 'tabular-nums' }}>실수 {result.mistakes}</div>
         {account === 'none' && <div style={RS_LINE}>로그인하면 기록이 저장됩니다.</div>}
         {account !== 'none' && saved === undefined && <div style={RS_LINE}>기록 저장 중</div>}
         {saved === false && <div style={{ ...RS_LINE, color: 'var(--danger)' }}>기록을 저장하지 못했습니다.</div>}
