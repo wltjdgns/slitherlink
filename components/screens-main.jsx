@@ -2,10 +2,6 @@ const SHAPE_OPTIONS = Slitherlink.SHAPES.map(sh => [sh, Slitherlink.SHAPE_LABELS
 const sizeOptions = shape => Slitherlink.SIZE_STEPS.map(z => [z, Slitherlink.SIZE_LABELS[z], `${Slitherlink.cellCount(shape, z)}칸`]);
 const LEVEL_OPTIONS = Slitherlink.LEVELS.map(l => [l, Slitherlink.LEVEL_LABELS[l]]);
 const DEFAULT_PUZZLE = { shape: 'hex', size: 2, level: 3 };
-const SHAPE_HOWTO = {
-  sq: '칸 안의 숫자(0~3)는 그 칸의 네 변 중 고리가 지나는 변의 개수입니다.',
-  hex: '육각형 칸의 숫자(0~5)는 그 칸의 여섯 변 중 고리가 지나는 변의 개수입니다.',
-};
 const shapeSizeLabel = ({ shape, size }) => `${Slitherlink.SHAPE_LABELS[shape]} · ${Slitherlink.SIZE_LABELS[size]}`;
 const puzzleLabel = p => `${shapeSizeLabel(p)} · ${Slitherlink.LEVEL_LABELS[p.level]}`;
 // rooms made before shapes existed hold { size: 5 / 7 / 10 / 15, difficulty }: those are squares
@@ -96,7 +92,26 @@ function MS_Title() {
   return (
     <div style={{ textAlign: 'center', marginBottom: 16 }}>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>슬리더링크</h1>
-      <p style={{ ...MS_note, marginTop: 6 }}>중간 광고 없이 풀고 친구와 겨루기</p>
+      <p style={{ ...MS_note, marginTop: 6 }}>선을 이어 고리 하나를 만들어요</p>
+    </div>
+  );
+}
+
+// 하는 법: 두 줄 설명과 작은 그림(숫자 3·2·1·2 인 2x2 조각과 그 둘레를 지나는 고리 일부)
+function MS_HowTo() {
+  const u = 40, m = 8, s = 2 * u + 2 * m;
+  const p = (x, y) => `${m + x * u} ${m + y * u}`;
+  const clues = [['3', 0, 0], ['2', 1, 0], ['1', 0, 1], ['2', 1, 1]];
+  return (
+    <div data-howto style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--paper)', border: '1px solid var(--hairline)' }}>
+      <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} style={{ flexShrink: 0, borderRadius: 8, background: 'var(--board)' }} aria-hidden="true">
+        {clues.map(([t, x, y]) => <text key={t + x + y} x={m + (x + 0.5) * u} y={m + (y + 0.5) * u + 7} textAnchor="middle" fontSize={20} fontWeight={600} fontFamily="var(--font-num)" fill="var(--clue)">{t}</text>)}
+        <path d={`M${p(0, 2)}L${p(0, 0)}L${p(1, 0)}L${p(1, 1)}L${p(2, 1)}L${p(2, 2)}`} fill="none" stroke="var(--line)" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+        {[0, 1, 2].flatMap(y => [0, 1, 2].map(x => <circle key={x + 3 * y} cx={m + x * u} cy={m + y * u} r={3} fill="var(--dot)" />))}
+      </svg>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-soft)', wordBreak: 'keep-all' }}>
+        칸 숫자만큼 둘레에 선을 그어 끊김 없는 고리 하나로 이어요. 선이 맞는지는 알려 주지 않고, 고리가 닫히고 숫자가 다 맞으면 끝나요.
+      </p>
     </div>
   );
 }
@@ -156,10 +171,10 @@ function MainScreen({ user, offline = false, onSolo, onMulti, onRecords, onLogin
         <CoinPill />
         {!Coins.persistent() && <p style={MS_note}>로그인하면 코인이 저장됩니다</p>}
       </div>
-      {offline && <p style={{ ...MS_note, color: 'var(--danger)' }}>서버에 연결할 수 없어 혼자 하기만 됩니다.</p>}
-      <PrimaryButton onClick={onSolo}>혼자 하기</PrimaryButton>
-      <PrimaryButton variant="secondary" onClick={multi} disabled={offline}>친구와 대결</PrimaryButton>
-      <PrimaryButton variant="secondary" onClick={onRecords} disabled={offline}>내 기록</PrimaryButton>
+      {offline && <p style={{ ...MS_note, color: 'var(--danger)' }}>서버에 연결할 수 없어 싱글플레이만 됩니다.</p>}
+      <PrimaryButton onClick={onSolo}>싱글플레이</PrimaryButton>
+      <PrimaryButton variant="secondary" onClick={multi} disabled={offline}>멀티플레이</PrimaryButton>
+      <PrimaryButton variant="secondary" onClick={onRecords} disabled={offline}>기록</PrimaryButton>
 
       <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {user ? (
@@ -232,8 +247,8 @@ function PuzzlePicker({ value, onChange }) {
 function DifficultyScreen({ value, onChange, onStart, onBack }) {
   return (
     <ScreenPage>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>혼자 하기</h1>
-      <p data-howto style={{ ...MS_note, lineHeight: 1.5 }}>점과 점 사이에 선을 그어 하나로 이어진 닫힌 고리를 만드세요. {SHAPE_HOWTO[value.shape]} 그은 선이 맞는지는 알려 주지 않고, 고리가 닫히고 모든 숫자가 맞으면 완료입니다.</p>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>싱글플레이</h1>
+      <MS_HowTo />
       <PuzzlePicker value={value} onChange={onChange} />
       <div style={{ marginTop: 8 }}><PrimaryButton onClick={onStart}>시작</PrimaryButton></div>
       <PrimaryButton variant="ghost" onClick={onBack}>뒤로</PrimaryButton>
