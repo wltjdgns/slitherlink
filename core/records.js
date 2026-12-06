@@ -39,7 +39,29 @@
     return out;
   }
 
-  const api = { merge, recordKey, migrate };
+  // drawn lines as hex, four edges per digit, so a solved board stays a short string
+  function packLines(edges) {
+    let out = '';
+    for (let i = 0; i < edges.length; i += 4) {
+      let n = 0;
+      for (let j = 0; j < 4; j++) if (+edges[i + j] === 1) n |= 8 >> j;
+      out += n.toString(16);
+    }
+    return out;
+  }
+  const unpackLines = (hex, count) => Array.from({ length: count }, (_, i) => (parseInt(hex[i >> 2] || '0', 16) >> (3 - (i & 3))) & 1);
+
+  const HISTORY_CAP = 50;
+  // one solved board: what is needed to draw it again, newest first, capped so the user document stays small
+  function historyEntry(game, puzzle, time, helped, at) {
+    return {
+      at, shape: puzzle.shape, size: puzzle.size, level: puzzle.level, time, helped: !!helped,
+      clues: Array.from(game.clues).join(''), lines: packLines(game.edges),
+    };
+  }
+  const addHistory = (list, entry) => [entry, ...(Array.isArray(list) ? list : [])].slice(0, HISTORY_CAP);
+
+  const api = { merge, recordKey, migrate, packLines, unpackLines, historyEntry, addHistory, HISTORY_CAP };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameRecords = api;
 })(typeof window !== 'undefined' ? window : globalThis);

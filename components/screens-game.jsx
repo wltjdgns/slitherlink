@@ -109,13 +109,14 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
       const key = multi.roomId + ':' + room.startTime;
       if (!GS_savedMatches.has(key)) {
         GS_savedMatches.add(key);
-        window.saveSlitherlinkRecord(puzzle, finishTime);
+        window.saveSlitherlinkRecord(puzzle, finishTime, false, GameRecords.historyEntry(game, puzzle, finishTime, false, Date.now()));
       }
       grantCoins(key, '완료', earnCoins(CoinRules.reward('slitherlink', coinDetail), 'slitherlink-match-clear'));
       grantCoins(key, '오늘의 첫 판', claimDailyCoins);
       return;
     }
-    onFinish && onFinish({ time: SlitherGame.elapsedSeconds(game, game.finishedAt), puzzle, helped: game.helped });
+    const time = SlitherGame.elapsedSeconds(game, game.finishedAt);
+    onFinish && onFinish({ time, puzzle, helped: game.helped, entry: GameRecords.historyEntry(game, puzzle, time, game.helped, Date.now()) });
   }, [game]);
 
   React.useEffect(() => {

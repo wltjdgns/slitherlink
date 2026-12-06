@@ -19,6 +19,7 @@ const FB_offline = () => new Error('서버에 연결할 수 없습니다.');
 var currentUser = null;
 var isGuest = false;
 var guestSlitherlinkRecords = {}; // 게스트용 임시 메모리 기록
+var guestSlitherlinkHistory = [];
 
 // 인증 상태 감시 (글로벌 상태만 유지)
 if (FIREBASE_READY) auth.onAuthStateChanged((user) => {
@@ -34,6 +35,7 @@ if (FIREBASE_READY) auth.onAuthStateChanged((user) => {
 // 게스트 세션 초기화 (React에서 호출)
 window.resetGuestSession = () => {
     guestSlitherlinkRecords = {};
+    guestSlitherlinkHistory = [];
     isGuest = false;
     currentUser = null;
 };
@@ -111,13 +113,15 @@ window.logout = async () => {
     }
 };
 
-window.saveSlitherlinkRecord = async (puzzle, time, helped = false) => {
+// entry: a GameRecords.historyEntry of the solved board, kept with the record in the same write
+window.saveSlitherlinkRecord = async (puzzle, time, helped = false, entry = null) => {
     if (!FIREBASE_READY) return false;
     const key = GameRecords.recordKey(puzzle);
     try {
         if (!currentUser) return false;
         if (isGuest) {
             guestSlitherlinkRecords[key] = GameRecords.merge(guestSlitherlinkRecords[key], time, helped);
+            if (entry) guestSlitherlinkHistory = GameRecords.addHistory(guestSlitherlinkHistory, entry);
             return true;
         }
         const ref = db.collection('users').doc(currentUser.uid);
@@ -126,17 +130,18 @@ window.saveSlitherlinkRecord = async (puzzle, time, helped = false) => {
         const moved = GameRecords.migrate(stored);
         const records = moved || stored;
         const merged = GameRecords.merge(records[key], time, helped);
+        const history = entry ? { slitherlinkHistory: GameRecords.addHistory(snap.exists && snap.data().slitherlinkHistory, entry) } : {};
         if (!snap.exists) {
-            await ref.set({ slitherlinkRecords: { [key]: merged } }, { merge: true });
+            await ref.set({ slitherlinkRecords: { [key]: merged }, ...history }, { merge: true });
             return true;
         }
         // old square keys move to the new keys in the same write; no other field changes
         if (moved) {
-            await ref.update({ slitherlinkRecords: { ...moved, [key]: merged } });
+            await ref.update({ slitherlinkRecords: { ...moved, [key]: merged }, ...history });
             return true;
         }
         // a field path keeps "hex-2-3" a single key
-        await ref.update(new firebase.firestore.FieldPath('slitherlinkRecords', key), merged);
+        await ref.update(new firebase.firestore.FieldPath('slitherlinkRecords', key), merged, ...Object.entries(history).flat());
         return true;
     } catch (e) {
         console.error("Failed to save slitherlink record:", e);
@@ -144,14 +149,16 @@ window.saveSlitherlinkRecord = async (puzzle, time, helped = false) => {
     }
 };
 
+// { records, history }: per-puzzle totals and the solved boards, newest first
 window.fetchSlitherlinkRecords = async () => {
     if (!FIREBASE_READY) return null;
     try {
-        if (!currentUser) return {};
-        if (isGuest) return { ...guestSlitherlinkRecords };
+        if (!currentUser) return { records: {}, history: [] };
+        if (isGuest) return { records: { ...guestSlitherlinkRecords }, history: guestSlitherlinkHistory };
         const snap = await db.collection('users').doc(currentUser.uid).get();
-        const stored = (snap.exists && snap.data().slitherlinkRecords) || {};
-        return GameRecords.migrate(stored) || stored;
+        const data = snap.exists ? snap.data() : {};
+        const stored = data.slitherlinkRecords || {};
+        return { records: GameRecords.migrate(stored) || stored, history: Array.isArray(data.slitherlinkHistory) ? data.slitherlinkHistory : [] };
     } catch (e) {
         console.error("Failed to fetch slitherlink records:", e);
         return null;
