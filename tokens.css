@@ -69,6 +69,44 @@
   --hub-font:        var(--font-body);
 }
 
+/* 밝은 화면 — 옅은 청백 종이 + 짙은 남색 글자 + 진한 호박색 고리 (변수는 위와 같다) */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --paper:         #F8F9FC;
+  --paper-warm:    #E9EDF5;
+  --paper-dark:    #D8DFEC;
+  --hairline:      #B4BFD4;
+
+  --accent:        #A35400;   /* 위에 --paper 글자 */
+  --accent-deep:   #874500;
+  --accent-bright: #E08A12;
+
+  --mark:          #2D4C8A;   /* 위에 --paper 글자 */
+  --mark-light:    #5576B8;
+
+  --danger:        #C42B2B;
+
+  --coin:          #B5850F;
+
+  --ink:           #13203A;
+  --ink-soft:      #33446A;
+  --ink-mute:      #5A6886;
+
+  --board:         #FDFCF8;
+  --line:          #CC7400;
+  --clue:          #13203A;
+  --clue-done:     #7A87A3;
+  --dot:           #6A7A9C;
+  --guide:         #D5DCE9;
+  --x-mark:        #4E5D7E;
+  --x-auto:        #8793AD;
+  --pick:          #C9D8F6;
+  --scrim:         #DCE2EE;   /* 밝은 덮개: 위 글자는 --ink-soft, --accent */
+
+  --hub-backdrop:  color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
 /* Pretendard webfont */
 @font-face {
   font-family: "Pretendard";
