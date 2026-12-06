@@ -421,7 +421,7 @@
     return false;
   }
 
-  // weights reflect how much harder each tier feels; effort orders puzzles inside a level band
+  // weights reflect how much harder each tier feels; effort sums the deductions a solve takes
   const WEIGHT = { 1: 1, 2: 10, 3: 30, 4: 80 };
 
   const clueArray = (g, clues) => (typeof clues === 'string' ? parseClues(g, clues) : clues);
@@ -499,19 +499,27 @@
   }
 
   // ---------- rating ----------
-  // 1: basic rules only; 2 and 3: window enumeration needed, split by effort; 4: loop logic needed; 5: one-step trial needed.
-  // every tier occurs at every shape and size, so no level is filled by effort quintiles.
-  // CUTS = median effort of pattern-tier puzzles (generated as level 3 with the cut at 0), seeded;
+  // a level is the hardest rule the solver needs, how long the solve is and how many clues stay on the board:
+  // 1: basic rules only with at least FLOOR[1] of the cells clued; 2: basic rules only, as few clues as they allow;
+  // 3: window enumeration needed with effort under CUTS, generated keeping at least FLOOR[3] clued;
+  // 4: window enumeration needed with effort from CUTS up; 5: loop logic needed (one-step trial puzzles also rate 5 but are not generated).
+  // FLOOR[1] sits above nearly every minimal basic puzzle, FLOOR[3] between minimal basic and minimal window puzzles.
+  // CUTS = lower quartile of the effort of minimal window puzzles (generated as level 4 with the cut at 0), seeded;
   // re-measure with `node tests/tools/measure-effort.cjs`
+  const FLOOR = { sq: { 1: 0.62, 3: 0.48 }, hex: { 1: 0.66, 3: 0.5 } };
   const CUTS = {
-    'sq-1': 75.5, 'sq-2': 145.5, 'sq-3': 302.5, 'sq-4': 672,
-    'hex-1': 121.5, 'hex-2': 242.5, 'hex-3': 476, 'hex-4': 1042,
+    'sq-1': 65.5, 'sq-2': 128.5, 'sq-3': 271.5, 'sq-4': 626,
+    'hex-1': 107.5, 'hex-2': 215.5, 'hex-3': 441.5, 'hex-4': 987.5,
   };
-  const TOP_TIER = { 1: BASIC, 2: PATTERN, 3: PATTERN, 4: LOOP, 5: TRIAL };
+  const TOP_TIER = { 1: BASIC, 2: BASIC, 3: PATTERN, 4: PATTERN, 5: LOOP };
+  const minClues = (g, level) => Math.ceil((FLOOR[g.grid.shape][level] || 0) * g.C - 1e-9);
   function levelOf(g, r) {
     if (!r || !r.solved) return null;
-    if (r.tier === PATTERN) return r.effort < CUTS[g.key] ? 2 : 3;
-    return { 1: 1, 3: 4, 4: 5 }[r.tier];
+    if (r.tier >= LOOP) return 5;
+    if (r.tier === PATTERN) return r.effort < CUTS[g.key] ? 3 : 4;
+    let n = 0;
+    for (let k = 0; k < g.C; k++) if (r.st.clue[k] >= 0) n++;
+    return n >= minClues(g, 1) ? 1 : 2;
   }
   function rate(g, clues) { return levelOf(g, runSolver(g, clues)); }
   function effort(g, clues) { const r = runSolver(g, clues); return r.solved ? r.effort : null; }
@@ -531,21 +539,24 @@
   function* steps(shape, size, level, rng) {
     if (!SHAPES.includes(shape) || !SIZE_STEPS.includes(size) || !LEVELS.includes(level)) throw new Error('bad shape, size or level: ' + shape + ' ' + size + ' ' + level);
     const g = geometry(shape, size);
-    const top = TOP_TIER[level];
+    const top = TOP_TIER[level], floor = minClues(g, level);
     for (;;) {
       const loop = makeLoop(g, rng);
       const clue = parseClues(g, cluesOf(g, loop));
       const order = Array.from({ length: g.C }, (_, i) => i);
       for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-      // cheap tiers first: most clues go in the fast passes, the slow tiers only see what is left
-      for (let tier = BASIC; tier <= top; tier++) {
+      // cheap tiers first: most clues go in the fast passes, the slow tiers only see what is left; easy levels stop at their clue floor
+      let count = g.C;
+      for (let tier = BASIC; tier <= top && count > floor; tier++) {
         for (const k of order) {
+          if (count <= floor) break;
           if (clue[k] < 0) continue;
           const keep = clue[k];
           clue[k] = -1;
           const r = runSolver(g, clue, tier);
           const lv = levelOf(g, r);
           if (lv === null || lv > level) clue[k] = keep;
+          else count--;
           yield;
         }
       }
@@ -591,7 +602,7 @@
   }
 
   const api = {
-    SHAPES, SHAPE_LABELS, SIZE_STEPS, SIZE_LABELS, LEVELS, LEVEL_LABELS, CUTS, COIN_SIZE, TIERS: { BASIC, PATTERN, LOOP, TRIAL },
+    SHAPES, SHAPE_LABELS, SIZE_STEPS, SIZE_LABELS, LEVELS, LEVEL_LABELS, CUTS, FLOOR, COIN_SIZE, TIERS: { BASIC, PATTERN, LOOP, TRIAL },
     geometry, geometryOf, cellEdges: cellEdgesOf, dotEdges: dotEdgesOf, edgeDots: edgeDotsOf,
     makeLoop, cluesOf, solve, runSolver, countSolutions, isSolution, rate, levelOf, effort, generate, generateAsync, validBoard,
     normPuzzle, coinDetail, cellCount,
